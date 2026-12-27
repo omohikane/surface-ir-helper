@@ -1,0 +1,39 @@
+[Unit]
+Description=Surface Go IR camera + TPS68470 WLED2 feeder (OV7251 -> v4l2loopback)
+After=systemd-modules-load.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+SuccessExitStatus=143
+Type=simple
+User=root
+ExecStartPre=/usr/bin/modprobe i2c-dev
+ExecStartPre=/usr/bin/modprobe v4l2loopback
+ExecStartPre=/usr/local/libexec/surface-ir-media-setup
+ExecStart=/usr/local/libexec/surface-ir-feeder --service
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+KillSignal=SIGTERM
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectClock=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=surface-ir-feeder
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+# Build outputs
+feeder/*.o
+feeder/surface_ir_feeder
+__pycache__/
+*.pyc
+
+# Captures / test artifacts
+*.raw
+*.ip3y
+*.bgr
+*.bmp
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.log
+
+# Local backups / unpublished trees
+*.bak
+*.bak-*
+*.orig
+*.rej
+gate5-aur/

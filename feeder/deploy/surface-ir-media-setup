@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Clean-room Surface Go IR media setup: OV7251 -> ipu3-csi2 2 -> CIO2 port 2.
+set -u
+
+MEDIA_CTL=/usr/bin/media-ctl
+V4L2_CTL=/usr/bin/v4l2-ctl
+
+find_media() {
+  local m
+  for m in /dev/media*; do
+    [ -e "$m" ] || continue
+    if "$MEDIA_CTL" -d "$m" -p 2>/dev/null | grep -q 'driver *ipu3-cio2'; then
+      printf '%s\n' "$m"
+      return 0
+    fi
+  done
+  return 1
+}
+
+MEDIA=""
+for _ in $(seq 1 100); do
+  if MEDIA=$(find_media); then
+    break
+  fi
+  MEDIA=""
+  sleep 0.1
+done
+[ -n "$MEDIA" ] || { echo 'surface-ir-media-setup: ipu3-cio2 media device not found' >&2; exit 1; }
+
+SENSOR=""
+for _ in $(seq 1 50); do
+  SENSOR=$("$MEDIA_CTL" -d "$MEDIA" -p 2>/dev/null | grep -oE 'ov7251 [0-9]+-[0-9a-f]+' | head -n 1)
+  [ -n "$SENSOR" ] && break
+  sleep 0.1
+done
+[ -n "$SENSOR" ] || { echo "surface-ir-media-setup: ov7251 entity not found in $MEDIA" >&2; exit 1; }
+
+echo "surface-ir-media-setup: media=$MEDIA sensor=$SENSOR"
+"$MEDIA_CTL" -d "$MEDIA" -l "\"$SENSOR\":0 -> \"ipu3-csi2 2\":0[1]" || exit 1
+"$MEDIA_CTL" -d "$MEDIA" -V "\"$SENSOR\":0 [fmt:Y10_1X10/640x480]" || exit 1
+"$MEDIA_CTL" -d "$MEDIA" -V '"ipu3-csi2 2":0 [fmt:Y10_1X10/640x480]' || exit 1
+
+CIO2=$("$MEDIA_CTL" -d "$MEDIA" -e "ipu3-cio2 2" 2>/dev/null) || { echo 'surface-ir-media-setup: ipu3-cio2 2 node not found' >&2; exit 1; }
+[ -n "$CIO2" ] || { echo 'surface-ir-media-setup: ipu3-cio2 2 node empty' >&2; exit 1; }
+
+"$V4L2_CTL" -d "$CIO2" --set-fmt-video=width=640,height=480,pixelformat=ip3y >/dev/null || { echo "surface-ir-media-setup: failed to set $CIO2 format" >&2; exit 1; }
+SUBDEV=$("$MEDIA_CTL" -d "$MEDIA" -e "$SENSOR" 2>/dev/null) || { echo 'surface-ir-media-setup: ov7251 subdev not found' >&2; exit 1; }
+[ -n "$SUBDEV" ] || { echo 'surface-ir-media-setup: ov7251 subdev empty' >&2; exit 1; }
+"$V4L2_CTL" -d "$SUBDEV" --set-ctrl "exposure=1704,analogue_gain=256" >/dev/null || { echo 'surface-ir-media-setup: failed to set exposure/gain' >&2; exit 1; }
+echo "surface-ir-media-setup: set exposure=1704 analogue_gain=256 on $SUBDEV"
+echo "surface-ir-media-setup: link enabled, formats set, capture=$CIO2 ip3y 640x480"
